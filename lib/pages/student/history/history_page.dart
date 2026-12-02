@@ -27,50 +27,111 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
     final uid = _db.auth.currentUser?.id;
     if (uid == null) throw 'Sesi login berakhir, silakan login ulang';
 
+    List<Map<String, dynamic>> quizAttempts;
     try {
-      final data = await _db
+      quizAttempts = List<Map<String, dynamic>>.from(
+        await _db
           .from('quiz_attempts')
-          .select('id, score, created_at, quizzes(title, courses(title))')
+          .select('quiz_id, score, created_at')
           .eq('user_id', uid)
           .eq('completed', true)
-          .order('created_at', ascending: false);
-
-      final rows = <Map<String, dynamic>>[];
-      for (final row in data) {
-        final quizId = row['quiz_id']?.toString();
-        if (quizId == null || quizId.isEmpty) {
-          rows.add(Map<String, dynamic>.from(row));
-          continue;
-        }
-
-        final quiz = await _db
-            .from('quizzes')
-            .select('title, course_id')
-            .eq('id', quizId)
-            .maybeSingle();
-
-        final courseId = quiz?['course_id']?.toString();
-        final course = courseId == null || courseId.isEmpty
-            ? null
-            : await _db
-                  .from('courses')
-                  .select('title')
-                  .eq('id', courseId)
-                  .maybeSingle();
-
-        final out = Map<String, dynamic>.from(row);
-        out['quizzes'] = {
-          'title': quiz?['title'],
-          'courses': {'title': course?['title']},
-        };
-        rows.add(out);
-      }
-
-      return rows;
+      );
     } on PostgrestException catch (e) {
       if (!_isMissingTableError(e)) rethrow;
-      return const [];
+      quizAttempts = [];
     }
+
+    final materialProgress = List<Map<String, dynamic>>.from(
+      await _db
+          .from('material_progress')
+          .select('material_id, completed_at, created_at')
+          .eq('user_id', uid)
+          .eq('completed', true),
+    );
+
+    String idOf(dynamic value) => value?.toString() ?? '';
+    final quizIds = quizAttempts
+        .map((row) => idOf(row['quiz_id']))
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .toList();
+    final materialIds = materialProgress
+        .map((row) => idOf(row['material_id']))
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .toList();
+
+    final quizzes = quizIds.isEmpty
+        ? <Map<String, dynamic>>[]
+        : List<Map<String, dynamic>>.from(
+            await _db
+                .from('quizzes')
+                .select('id, title, course_id')
+                .inFilter('id', quizIds),
+          );
+    final materials = materialIds.isEmpty
+        ? <Map<String, dynamic>>[]
+        : List<Map<String, dynamic>>.from(
+            await _db
+                .from('materials')
+                .select('id, title, course_id')
+                .inFilter('id', materialIds),
+          );
+    final courseIds = <String>{
+      ...quizzes.map((row) => idOf(row['course_id'])),
+      ...materials.map((row) => idOf(row['course_id'])),
+    }..remove('');
+    final courses = courseIds.isEmpty
+        ? <Map<String, dynamic>>[]
+        : List<Map<String, dynamic>>.from(
+            await _db
+                .from('courses')
+                .select('id, title')
+                .inFilter('id', courseIds.toList()),
+          );
+
+    final quizById = {for (final row in quizzes) idOf(row['id']): row};
+    final materialById = {for (final row in materials) idOf(row['id']): row};
+    final courseTitleById = {
+      for (final row in courses) idOf(row['id']): idOf(row['title']),
+    };
+    final rows = <Map<String, dynamic>>[];
+
+    for (final attempt in quizAttempts) {
+      final quiz = quizById[idOf(attempt['quiz_id'])];
+      if (quiz == null) continue;
+      final courseId = idOf(quiz['course_id']);
+      rows.add({
+        'kind': 'quiz',
+        'title': idOf(quiz['title']).isEmpty ? 'Quiz' : idOf(quiz['title']),
+        'course_title': courseTitleById[courseId] ?? '-',
+        'score': attempt['score'],
+        'created_at': attempt['created_at'],
+      });
+    }
+
+    for (final progress in materialProgress) {
+      final material = materialById[idOf(progress['material_id'])];
+      if (material == null) continue;
+      final courseId = idOf(material['course_id']);
+      rows.add({
+        'kind': 'material',
+        'title': idOf(material['title']).isEmpty
+            ? 'Materi'
+            : idOf(material['title']),
+        'course_title': courseTitleById[courseId] ?? '-',
+        'created_at': progress['completed_at'] ?? progress['created_at'],
+      });
+    }
+
+    rows.sort((a, b) {
+      final aDate = _date(a['created_at']);
+      final bDate = _date(b['created_at']);
+      if (aDate == null) return bDate == null ? 0 : 1;
+      if (bDate == null) return -1;
+      return bDate.compareTo(aDate);
+    });
+    return rows;
   }
 
   void _reload() {
@@ -100,10 +161,10 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
       '${_two(d.day)} - ${_two(d.month)} - ${d.year} | ${_two(d.hour)}.${_two(d.minute)}';
 
   Widget _card(Map<String, dynamic> row, DateTime? date) {
-    final quiz = row['quizzes'] as Map?;
-    final course = quiz?['courses'] as Map?;
-    final courseTitle = course?['title']?.toString() ?? '-';
-    final quizTitle = quiz?['title']?.toString() ?? '-';
+    final isMaterial = row['kind'] == 'material';
+    final courseTitle = row['course_title']?.toString() ?? '-';
+    final title = row['title']?.toString() ?? '-';
+    final activityTitle = isMaterial ? 'Materi: $title' : title;
     final score = row['score'];
     final totalPoints = row['total_points'];
     final scoreText = score is num && totalPoints is num
@@ -128,7 +189,7 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  Text(quizTitle, style: const TextStyle(fontSize: 8.5)),
+                  Text(activityTitle, style: const TextStyle(fontSize: 8.5)),
                   const SizedBox(height: 4),
                   Text(
                     date == null ? '-' : _stamp(date),
@@ -137,25 +198,26 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
                 ],
               ),
             ),
-            Container(
-              width: 28,
-              height: 28,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: Ui.greenSoft,
-                borderRadius: BorderRadius.circular(7),
-              ),
-              child: FittedBox(
-                child: Text(
-                  scoreText,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: Ui.greenDark,
+            if (!isMaterial)
+              Container(
+                width: 28,
+                height: 28,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: Ui.greenSoft,
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: FittedBox(
+                  child: Text(
+                    scoreText,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: Ui.greenDark,
+                    ),
                   ),
                 ),
               ),
-            ),
           ],
         ),
       ),
@@ -217,7 +279,7 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
               return const Padding(
                 padding: EdgeInsets.all(16),
                 child: Text(
-                  'Belum ada riwayat quiz.',
+                  'Belum ada riwayat materi atau quiz.',
                   style: TextStyle(fontSize: 10, color: Ui.muted),
                 ),
               );

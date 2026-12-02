@@ -146,8 +146,6 @@ class _StudentProfilePageState extends State<StudentProfilePage> {
     ),
     child: Column(
       children: [
-        const Align(alignment: Alignment.centerLeft, child: BackLink()),
-        const SizedBox(height: 4),
         DarkAvatar(name: name, size: 64),
         const SizedBox(height: 8),
         Text(

@@ -108,6 +108,7 @@ class _StudentMaterialDetailPageState extends State<StudentMaterialDetailPage> {
         'user_id': uid,
         'material_id': _materialId,
         'completed': true,
+        'completed_at': DateTime.now().toUtc().toIso8601String(),
       }, onConflict: 'user_id,material_id');
 
       // 2) catat aktivitas untuk admin (gagal di sini tidak membatalkan progress)

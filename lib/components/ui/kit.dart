@@ -599,7 +599,7 @@ class EduFooter extends StatelessWidget {
   final String text;
   const EduFooter({
     super.key,
-    this.text = 'Eduvara Admin v1.0.0 • SMK Negeri 8 Malang',
+    this.text = 'Eduvara Admin v1.1.0 • SMK Negeri 8 Malang',
   });
 
   @override

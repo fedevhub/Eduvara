@@ -236,6 +236,12 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
         percent.clamp(0, 100).toInt(),
       );
     }).toList();
+    rates.sort((a, b) {
+      final aCompleted = a.percent == 100;
+      final bCompleted = b.percent == 100;
+      if (aCompleted != bCompleted) return aCompleted ? 1 : -1;
+      return b.percent.compareTo(a.percent);
+    });
 
     DateTime? dateOf(Map<String, dynamic> n) => DateTime.tryParse(
       '${_pick(n, ['created_at', 'date', 'time', 'timestamp'])}',

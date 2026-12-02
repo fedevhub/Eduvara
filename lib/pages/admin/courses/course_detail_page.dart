@@ -458,6 +458,29 @@ class _AdminCourseDetailPageState extends State<AdminCourseDetailPage> {
     ],
   );
 
+  String _materialPreview(String content) {
+    final line = content
+        .split(RegExp(r'\r?\n'))
+        .map((value) => value.trim())
+        .firstWhere((value) => value.isNotEmpty, orElse: () => '');
+    return line
+        .replaceFirst(RegExp(r'^#{1,6}\s*|^>\s*|^[-*+]\s+|^\d+\.\s+'), '')
+        .replaceAllMapped(
+          RegExp(r'\*\*(.+?)\*\*|__(.+?)__'),
+          (match) => match[1] ?? match[2] ?? '',
+        )
+        .replaceAllMapped(
+          RegExp(r'\*(.+?)\*|_(.+?)_'),
+          (match) => match[1] ?? match[2] ?? '',
+        )
+        .replaceAllMapped(RegExp(r'`(.+?)`'), (match) => match[1] ?? '')
+        .replaceAllMapped(
+          RegExp(r'\[([^\]]+)\]\([^)]+\)'),
+          (match) => match[1] ?? '',
+        )
+        .trim();
+  }
+
   List<Widget> _studentTab() => [
     if (_students.isEmpty) _empty('Belum ada siswa pada course ini.'),
     if (_students.isNotEmpty)
@@ -562,7 +585,7 @@ class _AdminCourseDetailPageState extends State<AdminCourseDetailPage> {
                         ),
                       ),
                       Text(
-                        _materials[index].content,
+                        _materialPreview(_materials[index].content),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 8.5, color: Ui.muted),
